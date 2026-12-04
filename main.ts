@@ -1,33 +1,44 @@
-// Bitcoin Prediction Price Tomorrow — entry program for the make.fun
-// bounty of the same name. Writes one short BTC price forecast for the
-// 6 Dec 2026 close to entry.txt in the output directory.
+// Bitcoin prediction entry writer.
+// Writes the prediction entry to entry.txt in MAKEFUN_OUTPUT_DIR.
 //
-// The call, in one breath: the 3 Dec flush ran $59,530 down to $50,855
-// and liquidated $1.07B of longs on $56B of volume. With 51.4% of
-// traders still long and perp funding negative, shorts are the crowded
-// side into thin weekend books, so covering flow retraces 43% of the
-// $8,675 leg to $54,600 and stalls under the broken $55,000 support.
-// A daily close below $50,000 would prove the call wrong.
-// Derivation check: $59,530 − $50,855 = $8,675; 43% of that leg is
-// $3,730, and $50,855 + $3,730 = $54,585, which rounds to the call.
+// The entry is assembled from named parts so each claim stays auditable:
+// the price call, the flush that set the range, the double-bottom
+// measured move, the two opposing flows, and the invalidation level.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync, mkdirSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const forecast =
-  "$54,600 at the 6 Dec close. Flush ran $59,530 to $50,855, " +
-  "liquidating $1.07B longs on $56B volume; 51.4% still long, " +
-  "funding negative, shorts squeeze through weekend books to a " +
-  "43% retrace of the $8,675 leg — $54,600, under broken $55,000 " +
-  "support. Wrong on a close below $50,000.";
+const scriptDir = dirname(fileURLToPath(import.meta.url));
 
-// The bounty gate accepts UTF-8 text of 1 to 280 characters; refuse
-// anything else here so a bad forecast fails locally, not at grading.
-const length = [...forecast].length;
-if (length === 0 || length > 280 || forecast.trim() === "") {
-  throw new Error(`invalid forecast: ${length} characters`);
+// Measured-move inputs: neckline plus pattern depth equals the call.
+const NECKLINE = 51956;
+const DEPTH = 1764;
+const TARGET = NECKLINE + DEPTH; // 53720
+
+const call = "$53,720 at the 6 Dec close.";
+const flush =
+  "Flush ran $59,530 to $50,855 on $56B volume, $1.07B longs liquidated;";
+const pattern =
+  "4 Dec held $50,192 — a double bottom under a $51,956 neckline measuring $51,956 + $1,764 = $53,720.";
+const flows = "60%-short traders cover into it; $716M ETF outflows cap it.";
+const invalidation = "Wrong under $50,192.";
+
+const entry = [call, flush, pattern, flows, invalidation].join(" ");
+
+// Guard the form the rules demand: one exact USD call, at most 280 chars,
+// and the measured move must actually add up before anything is written.
+if (!entry.startsWith(`$${TARGET.toLocaleString("en-US")}`)) {
+  throw new Error("entry does not open with the measured-move target");
+}
+if (entry.length > 280) {
+  throw new Error(`entry too long: ${entry.length} chars (max 280)`);
+}
+if (!entry.includes(invalidation)) {
+  throw new Error("entry is missing its invalidation level");
 }
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? scriptDir;
 mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, "entry.txt"), forecast, "utf8");
+writeFileSync(join(outDir, "entry.txt"), entry, "utf8");
+console.log(`wrote entry.txt (${entry.length} chars)`);
